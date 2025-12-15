@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Eisenhower Matrix AI</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script type="importmap">
+{
+  "imports": {
+    "@google/genai": "https://esm.sh/@google/genai@^1.33.0",
+    "lucide-react": "https://esm.sh/lucide-react@^0.561.0",
+    "react": "https://esm.sh/react@^19.2.3",
+    "@dnd-kit/sortable": "https://esm.sh/@dnd-kit/sortable@^10.0.0",
+    "@dnd-kit/utilities": "https://esm.sh/@dnd-kit/utilities@^3.2.2",
+    "react/": "https://esm.sh/react@^19.2.3/",
+    "@dnd-kit/core": "https://esm.sh/@dnd-kit/core@^6.3.1"
+  }
+}
+</script>
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        /* Drag and Drop Visuals */
+        .task-card { cursor: grab; }
+        .task-card:active { cursor: grabbing; }
+        .task-card.dragging { opacity: 0.5; transform: scale(0.95); }
+        .quadrant.drag-over { background-color: rgba(255, 255, 255, 0.8); box-shadow: inset 0 0 0 2px rgba(59, 130, 246, 0.5); }
+        
+        /* Modal Animation */
+        dialog[open] { animation: fadeIn 0.2s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+        dialog::backdrop { background: rgba(0, 0, 0, 0.5); backdrop-filter: blur(2px); }
+        
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background-color: #cbd5e1; border-radius: 20px; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 h-screen flex flex-col overflow-hidden">
+
+    <!-- Header -->
+    <header class="bg-white border-b border-gray-200 sticky top-0 z-30 shadow-sm shrink-0">
+        <div class="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="bg-blue-600 p-2 rounded-lg text-white">
+                    <i data-lucide="layout-grid"></i>
+                </div>
+                <h1 class="text-xl font-bold tracking-tight text-slate-800">Eisenhower<span class="text-blue-600">AI</span></h1>
+            </div>
+            <button onclick="openModal()" class="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-violet-600 to-indigo-600 text-white rounded-lg hover:shadow-lg hover:scale-105 transition-all text-sm font-semibold">
+                <i data-lucide="sparkles" width="16"></i>
+                <span class="hidden sm:inline">AI Brain Dump</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Grid -->
+    <main class="flex-1 p-4 md:p-6 overflow-hidden max-w-7xl mx-auto w-full">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 h-full">
+            <!-- Do First -->
+            <div class="quadrant flex flex-col h-full rounded-xl border border-rose-200 bg-gradient-to-br from-rose-50 to-white shadow-sm overflow-hidden" 
+                 id="do-first" ondrop="drop(event)" ondragover="allowDrop(event)">
+                <div class="p-4 border-b border-rose-200 flex items-center justify-between shrink-0">
+                    <div class="flex items-center gap-3">
+                        <div class="p-2 bg-white rounded-lg shadow-sm text-rose-600"><i data-lucide="flame"></i></div>
+                        <div>
+                            <h3 class="font-bold text-lg text-rose-600">Do First</h3>
+                            <p class="text-xs text-gray-500 font-medium uppercase tracking-wide">Urgent & Important</p>
+                        </div>
+                    </div>
+                    <button onclick="promptAddTask('do-first')" class="p-2 rounded-full hover:bg-white/50 text-rose-600 transition-colors"><i data-lucide="plus"></i></button>
+                </div>
+                <div class="task-list flex-1 p-3 overflow-y-auto custom-scrollbar space-y-3" id="list-do-first"></div>
+            </div>
+
+            <!-- Schedule -->
+            <div class="quadrant flex flex-col h-full rounded-xl border border-sky-200 bg-gradient-to-br from-sky-50 to-white shadow-sm overflow-hidden" 
+                 id="schedule" ondrop="drop(event)" ondragover="allowDrop(event)">
+                <div class="p-4 border-b border-sky-200 flex items-center justify-between shrink-0">
+                    <div class="flex items-center gap-3">
+                        <div class="p-2 bg-white rounded-lg shadow-sm text-sky-600"><i data-lucide="calendar"></i></div>
+                        <div>
+                            <h3 class="font-bold text-lg text-sky-600">Schedule</h3>
+                            <p class="text-xs text-gray-500 font-medium uppercase tracking-wide">Important, Not Urgent</p>
+                        </div>
+                    </div>
+                    <button onclick="promptAddTask('schedule')" class="p-2 rounded-full hover:bg-white/50 text-sky-600 transition-colors"><i data-lucide="plus"></i></button>
+                </div>
+                <div class="task-list flex-1 p-3 overflow-y-auto custom-scrollbar space-y-3" id="list-schedule"></div>
+            </div>
+
+            <!-- Delegate -->
+            <div class="quadrant flex flex-col h-full rounded-xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-white shadow-sm overflow-hidden" 
+                 id="delegate" ondrop="drop(event)" ondragover="allowDrop(event)">
+                <div class="p-4 border-b border-emerald-200 flex items-center justify-between shrink-0">
+                    <div class="flex items-center gap-3">
+                        <div class="p-2 bg-white rounded-lg shadow-sm text-emerald-600"><i data-lucide="users"></i></div>
+                        <div>
+                            <h3 class="font-bold text-lg text-emerald-600">Delegate</h3>
+                            <p class="text-xs text-gray-500 font-medium uppercase tracking-wide">Urgent, Not Important</p>
+                        </div>
+                    </div>
+                    <button onclick="promptAddTask('delegate')" class="p-2 rounded-full hover:bg-white/50 text-emerald-600 transition-colors"><i data-lucide="plus"></i></button>
+                </div>
+                <div class="task-list flex-1 p-3 overflow-y-auto custom-scrollbar space-y-3" id="list-delegate"></div>
+            </div>
+
+            <!-- Eliminate -->
+            <div class="quadrant flex flex-col h-full rounded-xl border border-slate-200 bg-gradient-to-br from-slate-50 to-white shadow-sm overflow-hidden" 
+                 id="eliminate" ondrop="drop(event)" ondragover="allowDrop(event)">
+                <div class="p-4 border-b border-slate-200 flex items-center justify-between shrink-0">
+                    <div class="flex items-center gap-3">
+                        <div class="p-2 bg-white rounded-lg shadow-sm text-slate-500"><i data-lucide="trash-2"></i></div>
+                        <div>
+                            <h3 class="font-bold text-lg text-slate-500">Eliminate</h3>
+                            <p class="text-xs text-gray-500 font-medium uppercase tracking-wide">Not Urgent, Not Important</p>
+                        </div>
+                    </div>
+                    <button onclick="promptAddTask('eliminate')" class="p-2 rounded-full hover:bg-white/50 text-slate-500 transition-colors"><i data-lucide="plus"></i></button>
+                </div>
+                <div class="task-list flex-1 p-3 overflow-y-auto custom-scrollbar space-y-3" id="list-eliminate"></div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Brain Dump Modal -->
+    <dialog id="brainDumpModal" class="rounded-2xl shadow-2xl w-full max-w-2xl p-0 overflow-hidden bg-white">
+        <div class="p-6 bg-gradient-to-r from-violet-600 to-indigo-600 text-white flex justify-between items-center">
+            <div class="flex items-center gap-2">
+                <i data-lucide="sparkles" class="text-yellow-300"></i>
+                <h2 class="text-xl font-bold">AI Brain Dump</h2>
+            </div>
+            <button onclick="closeModal()" class="text-white/80 hover:text-white hover:bg-white/10 p-1 rounded-full transition-colors"><i data-lucide="x"></i></button>
+        </div>
+        <div class="p-6">
+            <p class="text-gray-600 mb-4">Paste a messy list of thoughts, emails, or to-dos below. Gemini AI will analyze each item and automatically sort it.</p>
+            <textarea id="brainDumpInput" placeholder="- Buy milk&#10;- Finish report&#10;- Call Mom" class="w-full h-48 p-4 border border-gray-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none resize-none text-gray-700"></textarea>
+            <div class="flex justify-end mt-4 gap-3">
+                <button onclick="closeModal()" class="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-lg font-medium">Cancel</button>
+                <button onclick="processBrainDump()" id="processBtn" class="flex items-center gap-2 px-6 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-medium">
+                    <i data-lucide="sparkles" width="16"></i> Magic Sort
+                </button>
+            </div>
+        </div>
+    </dialog>
+
+    <!-- Add Task Modal -->
+    <dialog id="addTaskModal" class="rounded-xl shadow-2xl w-full max-w-md p-0 overflow-hidden bg-white">
+        <div class="p-4 border-b border-gray-100 flex justify-between items-center bg-gray-50">
+            <h3 class="font-semibold text-gray-800" id="addTaskTitle">Add Task</h3>
+            <button onclick="document.getElementById('addTaskModal').close()" class="text-gray-400 hover:text-gray-600"><i data-lucide="x"></i></button>
+        </div>
+        <div class="p-5">
+            <input type="text" id="newTaskInput" placeholder="What needs to be done?" class="w-full text-lg border-b-2 border-gray-200 focus:border-blue-500 outline-none py-2 px-1 mb-6">
+            <div class="flex gap-3 justify-end">
+                <button onclick="autoSortTask()" id="autoSortBtn" class="px-4 py-2 text-indigo-600 hover:bg-indigo-50 rounded-lg font-medium flex items-center gap-2">
+                    <i data-lucide="sparkles" width="16"></i> AI Auto-Sort
+                </button>
+                <button onclick="confirmAddTask()" class="px-6 py-2 bg-slate-900 text-white rounded-lg hover:bg-slate-800 font-medium">Add</button>
+            </div>
+        </div>
+    </dialog>
+
+    <script type="module">
+        import { GoogleGenAI, Type } from "@google/genai";
+
+        // --- State Management ---
+        const state = {
+            tasks: [
+                { id: '1', content: 'Review quarterly report', quadrantId: 'do-first' },
+                { id: '2', content: 'Plan gym routine', quadrantId: 'schedule' },
+                { id: '3', content: 'Delegate scheduling', quadrantId: 'delegate' },
+                { id: '4', content: 'Scroll social media', quadrantId: 'eliminate' }
+            ],
+            targetQuadrant: null // Used for modal adding
+        };
+
+        // --- Safe API Key Access ---
+        const getApiKey = () => {
+            if (typeof process !== 'undefined' && process.env && process.env.API_KEY) {
+                return process.env.API_KEY;
+            }
+            return ''; // Fallback for purely static hosts
+        };
+        const ai = new GoogleGenAI({ apiKey: getApiKey() });
+
+        // --- Render Functions ---
+        function renderTasks() {
+            ['do-first', 'schedule', 'delegate', 'eliminate'].forEach(qid => {
+                const container = document.getElementById(`list-${qid}`);
+                container.innerHTML = '';
+                
+                const tasks = state.tasks.filter(t => t.quadrantId === qid);
+                
+                if (tasks.length === 0) {
+                    container.innerHTML = `<div class="h-full flex flex-col items-center justify-center text-gray-400 text-sm italic p-4 text-center border-2 border-dashed border-gray-200 rounded-lg">No tasks here yet.</div>`;
+                    return;
+                }
+
+                tasks.forEach(task => {
+                    const div = document.createElement('div');
+                    div.className = `task-card group relative bg-white p-3 rounded-lg shadow-sm border border-transparent hover:border-gray-200 hover:shadow-md transition-all duration-200 flex items-start gap-2 select-none mb-3`;
+                    div.draggable = true;
+                    div.ondragstart = (e) => drag(e, task.id);
+                    div.innerHTML = `
+                        <div class="mt-1 text-gray-300 hover:text-gray-500 cursor-grab"><i data-lucide="grip-vertical" width="16"></i></div>
+                        <p class="flex-1 text-sm text-gray-700 leading-relaxed font-medium">${task.content}</p>
+                        <button onclick="window.deleteTask('${task.id}')" class="opacity-0 group-hover:opacity-100 text-gray-400 hover:text-red-500 transition-opacity p-1"><i data-lucide="x" width="16"></i></button>
+                    `;
+                    container.appendChild(div);
+                });
+            });
+            lucide.createIcons();
+        }
+
+        // --- Logic Exposed to Window ---
+        window.deleteTask = (id) => {
+            state.tasks = state.tasks.filter(t => t.id !== id);
+            renderTasks();
+        };
+
+        window.promptAddTask = (quadrantId) => {
+            state.targetQuadrant = quadrantId;
+            document.getElementById('newTaskInput').value = '';
+            document.getElementById('addTaskTitle').innerText = 'Add to ' + quadrantId.replace('-', ' ').replace(/\b\w/g, l => l.toUpperCase());
+            document.getElementById('addTaskModal').showModal();
+            document.getElementById('newTaskInput').focus();
+        };
+
+        window.confirmAddTask = () => {
+            const content = document.getElementById('newTaskInput').value.trim();
+            if (!content || !state.targetQuadrant) return;
+            
+            state.tasks.push({
+                id: Math.random().toString(36).substr(2, 9),
+                content,
+                quadrantId: state.targetQuadrant
+            });
+            
+            document.getElementById('addTaskModal').close();
+            renderTasks();
+        };
+
+        // --- Drag and Drop ---
+        window.allowDrop = (ev) => {
+            ev.preventDefault();
+            ev.currentTarget.classList.add('drag-over');
+        };
+
+        // Remove drag-over class when leaving
+        window.addEventListener('dragenter', (e) => {
+            if(e.target.classList.contains('quadrant')) e.target.classList.add('drag-over');
+        });
+        window.addEventListener('dragleave', (e) => {
+            if(e.target.classList.contains('quadrant')) e.target.classList.remove('drag-over');
+        });
+
+        window.drag = (ev, id) => {
+            ev.dataTransfer.setData("text", id);
+            ev.target.classList.add('dragging');
+        };
+
+        window.drop = (ev) => {
+            ev.preventDefault();
+            document.querySelectorAll('.quadrant').forEach(el => el.classList.remove('drag-over'));
+            
+            const taskId = ev.dataTransfer.getData("text");
+            // Find the closest quadrant parent
+            const quadrant = ev.target.closest('.quadrant');
+            
+            if (quadrant && taskId) {
+                const task = state.tasks.find(t => t.id === taskId);
+                if (task) {
+                    task.quadrantId = quadrant.id;
+                    renderTasks();
+                }
+            }
+        };
+
+        // --- AI Logic ---
+        
+        window.autoSortTask = async () => {
+            const content = document.getElementById('newTaskInput').value.trim();
+            if (!content) return;
+
+            const btn = document.getElementById('autoSortBtn');
+            const originalHtml = btn.innerHTML;
+            btn.innerHTML = `<i data-lucide="loader-2" class="animate-spin" width="16"></i> Thinking...`;
+            btn.disabled = true;
+
+            try {
+                const response = await ai.models.generateContent({
+                    model: "gemini-2.5-flash",
+                    contents: `Classify task into Eisenhower Matrix: "${content}". Return JSON: { "quadrantId": "do-first" | "schedule" | "delegate" | "eliminate" }`,
+                    config: { responseMimeType: "application/json" }
+                });
+                
+                const result = JSON.parse(response.text);
+                
+                state.tasks.push({
+                    id: Math.random().toString(36).substr(2, 9),
+                    content,
+                    quadrantId: result.quadrantId
+                });
+                
+                document.getElementById('addTaskModal').close();
+                renderTasks();
+            } catch (e) {
+                console.error(e);
+                alert("AI Error. Check console/API Key.");
+            } finally {
+                btn.innerHTML = originalHtml;
+                btn.disabled = false;
+            }
+        };
+
+        window.processBrainDump = async () => {
+            const input = document.getElementById('brainDumpInput').value;
+            if(!input.trim()) return;
+
+            const btn = document.getElementById('processBtn');
+            const originalHtml = btn.innerHTML;
+            btn.innerHTML = `<i data-lucide="loader-2" class="animate-spin" width="16"></i> Organizing...`;
+            btn.disabled = true;
+
+            try {
+                const response = await ai.models.generateContent({
+                    model: "gemini-2.5-flash",
+                    contents: `Parse these tasks and classify into Eisenhower Matrix. Input: "${input}". Return JSON Array: [{ "content": string, "quadrantId": "do-first" | "schedule" | "delegate" | "eliminate" }]`,
+                    config: { 
+                        responseMimeType: "application/json",
+                        responseSchema: {
+                            type: Type.ARRAY,
+                            items: {
+                                type: Type.OBJECT,
+                                properties: {
+                                    content: { type: Type.STRING },
+                                    quadrantId: { type: Type.STRING, enum: ['do-first', 'schedule', 'delegate', 'eliminate'] }
+                                }
+                            }
+                        }
+                    }
+                });
+
+                const newTasks = JSON.parse(response.text);
+                newTasks.forEach(t => {
+                    t.id = Math.random().toString(36).substr(2, 9);
+                    state.tasks.push(t);
+                });
+                
+                document.getElementById('brainDumpInput').value = '';
+                window.closeModal();
+                renderTasks();
+
+            } catch (e) {
+                console.error(e);
+                alert("AI processing failed. Check API Key.");
+            } finally {
+                btn.innerHTML = originalHtml;
+                btn.disabled = false;
+            }
+        }
+
+        // --- Modal Helpers ---
+        window.openModal = () => document.getElementById('brainDumpModal').showModal();
+        window.closeModal = () => document.getElementById('brainDumpModal').close();
+
+        // Initial Render
+        renderTasks();
+        lucide.createIcons();
+
+    </script>
+</body>
+</html>
